@@ -1,9 +1,10 @@
 .venv
 .venv/
+venv
+venv/
 
 
 .env
-DenseNet2d256New.h5
 __pycache__/
 .ipynb_checkpoints/
 *.pyc
@@ -18,3 +19,4 @@ outputs/
 *.h5
 *.pth
 *.ckpt
+mongouri.txt
