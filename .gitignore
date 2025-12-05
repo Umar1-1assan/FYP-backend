@@ -20,3 +20,4 @@ outputs/
 *.pth
 *.ckpt
 mongouri.txt
+routes.txt

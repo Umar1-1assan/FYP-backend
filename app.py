@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from flask_mail import Mail
 from DLModelfinctions import preprocess_for_inference
 from auth import setup_auth_routes, token_required
+from leafscan import setup_leafscan_routes
 
 # --- Load Environment Variables ---
 load_dotenv()
@@ -36,6 +37,7 @@ client = MongoClient(MONGO_URI)
 db = client[os.environ.get("DATABASE_NAME", "deepblight")]
 users_col = db.users
 unverified_users_col = db.unverified_users
+leafscan_col = db.leafscan
 
 
 
@@ -60,6 +62,8 @@ except errors.OperationFailure as e:
 
 # --- Setup Authentication Routes ---
 setup_auth_routes(app, users_col, unverified_users_col, mail)
+# --- Setup Leafscan Routes ---
+setup_leafscan_routes(app, users_col, leafscan_col, token_required, model=model, preprocess_fn=preprocess_for_inference, class_names=class_names, upload_folder=UPLOAD_FOLDER)
 
 
 # --- API Endpoints ---
@@ -75,58 +79,6 @@ def profile():
     user = request.user
     return jsonify({"message": "profile", "user": user})
 
-
-# ----------- Endpoint for image upload -----------
-@app.route("/upload", methods=["POST"])
-@token_required(users_col, app)
-def upload_image():
-    if "image" not in request.files:
-        return jsonify({"error": "No image file provided"}), 400
-
-    file = request.files["image"]
-    if file.filename == "":
-        return jsonify({"error": "Empty filename"}), 400
-
-    # Strip any client-side path and do a simple sanitize
-    filename = os.path.basename(file.filename)           # remove path components
-    filename = filename.replace(" ", "_")                # basic sanitization
-    if filename == "" or filename.startswith("."):
-        return jsonify({"error": "Invalid filename"}), 400
-
-    name, ext = os.path.splitext(filename)
-    if ext == "":
-        ext = ".jpg"  # fallback extension if none provided
-
-    unique_filename = f"{name}_{uuid.uuid4().hex}{ext}"
-    img_path = os.path.join(UPLOAD_FOLDER, unique_filename)
-
-    try:
-        # Save the uploaded image temporarily
-        file.save(img_path)
-
-        # Process and run inference
-        processed_img = preprocess_for_inference(img_path)
-        pred_probs = model.predict(processed_img)
-        pred_class = np.argmax(pred_probs, axis=1)[0]
-
-        # Print results on server console
-        print(f"Predicted class: {class_names[pred_class]}")
-        print(f"Class probabilities: {pred_probs[0]}")
-
-        # Prepare JSON response for Android app
-        response = {
-            "predicted_class": class_names[pred_class],
-            "probabilities": pred_probs[0].tolist()
-        }
-
-        return jsonify(response), 200
-    finally:
-        # Clean up temporary file
-        try:
-            if os.path.exists(img_path):
-                os.remove(img_path)
-        except Exception:
-            pass
 
 
 if __name__ == "__main__":
