@@ -5,6 +5,7 @@ import uuid
 
 from datetime import datetime
 from flask import Flask, request, jsonify
+from werkzeug.security import generate_password_hash
 from pymongo import MongoClient, errors
 from bson import ObjectId
 from dotenv import load_dotenv
@@ -12,6 +13,7 @@ from flask_mail import Mail
 from DLModelfinctions import preprocess_for_inference
 from auth import setup_auth_routes, token_required
 from leafscan import setup_leafscan_routes
+from plants import setup_plants_routes
 
 # --- Load Environment Variables ---
 load_dotenv()
@@ -64,6 +66,8 @@ except errors.OperationFailure as e:
 setup_auth_routes(app, users_col, unverified_users_col, mail)
 # --- Setup Leafscan Routes ---
 setup_leafscan_routes(app, users_col, leafscan_col, token_required, model=model, preprocess_fn=preprocess_for_inference, class_names=class_names, upload_folder=UPLOAD_FOLDER)
+# --- Setup Plants Routes ---
+setup_plants_routes(app, users_col, token_required)
 
 
 # --- API Endpoints ---
@@ -79,7 +83,33 @@ def profile():
     user = request.user
     return jsonify({"message": "profile", "user": user})
 
+'''
+# Temporary debug route - creates a hardcoded user (remove later)
+@app.route("/debug/add_dummy_user", methods=["POST"])
+def add_dummy_user():
+    """Insert a hardcoded dummy user into the `users` collection. Remove this route when not needed."""
+    try:
+        username = "admin"
+        email = "admin@gmail.com"
+        password_plain = "admin"
+        hashed = generate_password_hash(password_plain)
 
+        user_doc = {
+            "username": username,
+            "email": email,
+            "password": hashed,
+            "created_at": datetime.utcnow(),
+        }
+
+        try:
+            result = users_col.insert_one(user_doc)
+        except errors.DuplicateKeyError:
+            return jsonify({"error": "user already exists", "email": email}), 409
+
+        return jsonify({"message": "dummy user added", "email": email, "user_id": str(result.inserted_id)}), 201
+    except Exception as e:
+        return jsonify({"error": "failed to add dummy user", "details": str(e)}), 500
+'''
 
 if __name__ == "__main__":
     FLASK_HOST = os.environ.get("FLASK_HOST", "0.0.0.0")
