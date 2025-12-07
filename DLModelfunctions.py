@@ -1,6 +1,8 @@
 import cv2
 import numpy as np
 from tensorflow.keras.models import load_model
+from PIL import Image
+
 
 
 # ----------- Normalization (Equation 1 from paper) -----------
@@ -42,3 +44,19 @@ def preprocess_for_inference(img_path):
     img = img.astype(np.float32) / 255.0  # scale for model inference
     img = np.expand_dims(img, axis=0)     # add batch dimension
     return img
+
+# ----------- Leaf Detect Pre process Pipeline -----------
+def leaf_preprocess(image_path, target_size=(128, 128)):
+    import cv2
+    import numpy as np
+    img = cv2.imread(image_path)
+    if img is None:
+        img = Image.open(image_path)
+        img = np.array(img)
+        if len(img.shape) == 2:
+            img = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+        elif img.shape[2] == 4:
+            img = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
+    img_resized = cv2.resize(img, target_size, interpolation=cv2.INTER_AREA)
+    img_normalized = img_resized.astype(np.float32) / 255.0
+    return img_normalized

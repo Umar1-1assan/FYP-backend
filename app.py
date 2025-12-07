@@ -10,7 +10,7 @@ from pymongo import MongoClient, errors
 from bson import ObjectId
 from dotenv import load_dotenv
 from flask_mail import Mail
-from DLModelfinctions import preprocess_for_inference
+from DLModelfunctions import preprocess_for_inference, leaf_preprocess
 from auth import setup_auth_routes, token_required
 from leafscan import setup_leafscan_routes
 from plants import setup_plants_routes
@@ -45,6 +45,7 @@ leafscan_col = db.leafscan
 
 # ---------------- Load trained model ----------------
 model = load_model("DenseNet5d256New.h5")  # update path if needed
+leaf_det_model = load_model("leaf_detect.h5")  # update path if needed
 
 # ---------------- Classes ----------------
 class_names = ["Early_Blight", "Healthy", "Late_Blight", "Leaf_Roll", "Verticillium_Wilt"]
@@ -65,7 +66,7 @@ except errors.OperationFailure as e:
 # --- Setup Authentication Routes ---
 setup_auth_routes(app, users_col, unverified_users_col, mail)
 # --- Setup Leafscan Routes ---
-setup_leafscan_routes(app, users_col, leafscan_col, token_required, model=model, preprocess_fn=preprocess_for_inference, class_names=class_names, upload_folder=UPLOAD_FOLDER)
+setup_leafscan_routes(app, users_col, leafscan_col, token_required, model=model, preprocess_fn=preprocess_for_inference, leaf_detect_model=leaf_det_model, leaf_det_preprocess_fn=leaf_preprocess, class_names=class_names, upload_folder=UPLOAD_FOLDER)
 # --- Setup Plants Routes ---
 setup_plants_routes(app, users_col, token_required)
 

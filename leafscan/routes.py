@@ -21,7 +21,7 @@ def ensure_storage_directory(user_id):
     return user_dir
 
 
-def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator, model=None, preprocess_fn=None, class_names=None, upload_folder="./uploads"):
+def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator, model=None, preprocess_fn=None, leaf_detect_model=None, leaf_det_preprocess_fn=None, class_names=None, upload_folder="./uploads"):
     """
     Setup leafscan routes for the Flask app.
     
@@ -467,9 +467,22 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
             try:
                 file.save(tmp_path)
 
-                # Run preprocessing and inference if hooks provided
+                # Perform leaf detection
+                if leaf_det_preprocess_fn is None or leaf_detect_model is None:
+                    return jsonify({"error": "Leaf detection model not configured"}), 400
+                
+                leaf_det_img = leaf_det_preprocess_fn(tmp_path)
+                leaf_pred = leaf_detect_model.predict(np.expand_dims(leaf_det_img, axis=0), verbose=0)
+                pred_label = int(leaf_pred[0, 0] > 0.5)
+                is_leaf = (pred_label == 0)
+                
+                if not is_leaf:
+                    return jsonify({"error": "Leaf not detected"}), 500
+                
+
+                # Perform Disease Detection
                 if preprocess_fn is None or model is None or class_names is None:
-                    return jsonify({"message": "No model configured", "next_scan_id": next_scan_id}), 200
+                    return jsonify({"message": "No model configured", "next_scan_id": next_scan_id}), 400
 
                 processed_img = preprocess_fn(tmp_path)
                 pred_probs = model.predict(processed_img)
