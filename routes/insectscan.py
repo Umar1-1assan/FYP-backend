@@ -273,13 +273,17 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
         """
         try:
             user_id = str(request.user["user_id"])
+            print(f"DEBUG insectscan delete: user_id={user_id}")
             data = request.get_json() or {}
+            print(f"DEBUG insectscan delete: data={data}")
             
             # Validate required fields
             scan_id = data.get("scan_id")
             if not scan_id:
+                print("DEBUG insectscan delete: scan_id missing")
                 return jsonify({"error": "scan_id is required"}), 400
             
+            print(f"DEBUG insectscan delete: looking for scan_id={scan_id}")
             # Find the scan in database
             scan = insectscan_col.find_one({
                 "user_id": ObjectId(user_id),
@@ -287,7 +291,10 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             })
             
             if not scan:
+                print("DEBUG insectscan delete: scan not found")
                 return jsonify({"error": "Scan not found"}), 404
+            
+            print("DEBUG insectscan delete: scan found, deleting")
             
             # Delete the image file
             image_url = scan.get("image_url")

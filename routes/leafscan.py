@@ -281,13 +281,17 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
         """
         try:
             user_id = str(request.user["user_id"])
+            print(f"DEBUG leafscan delete: user_id={user_id}")
             data = request.get_json() or {}
+            print(f"DEBUG leafscan delete: data={data}")
             
             # Validate required fields
             scan_id = data.get("scan_id")
             if not scan_id:
+                print("DEBUG leafscan delete: scan_id missing")
                 return jsonify({"error": "scan_id is required"}), 400
             
+            print(f"DEBUG leafscan delete: looking for scan_id={scan_id}")
             # Find the scan in database
             scan = leafscan_col.find_one({
                 "user_id": ObjectId(user_id),
@@ -295,7 +299,10 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
             })
             
             if not scan:
+                print("DEBUG leafscan delete: scan not found")
                 return jsonify({"error": "Scan not found"}), 404
+            
+            print("DEBUG leafscan delete: scan found, deleting")
             
             # Delete the image file
             image_url = scan.get("image_url")
