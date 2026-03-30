@@ -1,4 +1,4 @@
-"""Insectscan routes for saving and deleting insect scan records"""
+"""Leafscan routes for saving and deleting leaf scan records"""
 from flask import Blueprint, request, jsonify
 from datetime import datetime
 import os
@@ -8,7 +8,7 @@ from bson import ObjectId
 import numpy as np
 from io import BytesIO
 from PIL import Image
-from s3_utils import (
+from utils.s3_utils import (
     upload_file_obj_to_s3, 
     delete_file_from_s3, 
     get_file_from_s3_as_bytes,
@@ -16,10 +16,9 @@ from s3_utils import (
     list_files_in_s3,
     generate_presigned_url
 )
-from prediction import preprocess_image, detect_insect, classify_pest, BINARY_CLASS_NAMES, PEST_CLASS_NAMES
 
 # Create the blueprint
-insectscan_bp = Blueprint("insectscan", __name__, url_prefix="/insectscan")
+leafscan_bp = Blueprint("leafscan", __name__, url_prefix="/leafscan")
 
 # Storage directory for temporary uploads (before S3)
 STORAGE_BASE_PATH = "./storage"
@@ -105,32 +104,30 @@ def check_image_exists(image_url: str) -> bool:
         return os.path.exists(image_url)
 
 
-def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decorator, detector_model, classifier_model, upload_folder="./uploads"):
+def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator, model=None, preprocess_fn=None, leaf_detect_model=None, leaf_det_preprocess_fn=None, class_names=None, upload_folder="./uploads"):
     """
-    Setup insectscan routes for the Flask app.
+    Setup leafscan routes for the Flask app.
     
     Args:
         app: Flask app instance
         users_col: MongoDB users collection
-        insectscan_col: MongoDB insectscan collection
+        leafscan_col: MongoDB leafscan collection
         token_required_decorator: Token validation decorator
-        detector_model: Insect detection model
-        classifier_model: Pest classification model
     """
     
-    @insectscan_bp.route("/save", methods=["POST"])
+    @leafscan_bp.route("/save", methods=["POST"])
     @token_required_decorator(users_col, app)
-    def save_insectscan():
+    def save_leafscan():
         """
-        Save a new insectscan record with image.
+        Save a new leafscan record with image.
         
         Request multipart/form-data:
         {
             "scan_id": "unique-scan-id",
             "image": <binary image file>,
             "datetime": "2025-12-05T10:30:00",
-            "planttype": "Potato",
-            "predicted_class": "Agrotis ipsilon (Hufnagel)"
+            "leaftype": "Potato",
+            "predicted_class": "Early_Blight"
         }
         
         Returns:
@@ -144,13 +141,13 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             
             # Get form fields (not JSON, since we have file upload)
             scan_id = request.form.get("scan_id")
-            planttype = request.form.get("planttype")
+            leaftype = request.form.get("leaftype")
             datetime_str = request.form.get("datetime")
             predicted_class = request.form.get("predicted_class")
             confidence_score_str = request.form.get("confidence_score")
             
-            if not scan_id or not planttype or not datetime_str or not predicted_class or not confidence_score_str:
-                return jsonify({"error": "scan_id, planttype, datetime, predicted_class, and confidence_score are required"}), 400
+            if not scan_id or not leaftype or not datetime_str or not predicted_class or not confidence_score_str:
+                return jsonify({"error": "scan_id, leaftype, datetime, predicted_class, and confidence_score are required"}), 400
             
             # Validate and convert confidence_score to float
             try:
@@ -173,7 +170,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                 return jsonify({"error": "Empty filename"}), 400
             
             # Check if scan with this ID already exists for this user
-            existing_scan = insectscan_col.find_one({
+            existing_scan = leafscan_col.find_one({
                 "user_id": ObjectId(user_id),
                 "scan_id": scan_id
             })
@@ -203,7 +200,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             # Upload to S3 or save locally
             if USE_S3:
                 # S3 storage
-                s3_key = f"insectscans/{user_id}/{unique_filename}"
+                s3_key = f"leafscans/{user_id}/{unique_filename}"
                 success, image_url, error = upload_file_obj_to_s3(file, s3_key)
                 
                 if not success:
@@ -222,13 +219,13 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                 "image_url": image_url,
                 "predicted_class": predicted_class,
                 "confidence_score": confidence_score,
-                "planttype": planttype,
+                "leaftype": leaftype,
                 "datetime": scan_datetime,
                 "created_at": datetime.utcnow()
             }
             
             # Insert into database
-            result = insectscan_col.insert_one(scan_doc)
+            result = leafscan_col.insert_one(scan_doc)
             
             # Prepare response
             scan_doc["_id"] = str(result.inserted_id)
@@ -242,15 +239,15 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             }), 201
             
         except Exception as e:
-            print(f"Error saving insectscan: {e}")
+            print(f"Error saving leafscan: {e}")
             return jsonify({"error": "Failed to save scan"}), 500
     
     
-    @insectscan_bp.route("/delete", methods=["DELETE"])
+    @leafscan_bp.route("/delete", methods=["DELETE"])
     @token_required_decorator(users_col, app)
-    def delete_insectscan():
+    def delete_leafscan():
         """
-        Delete a insectscan record and its associated image.
+        Delete a leafscan record and its associated image.
         
         Request JSON:
         {
@@ -273,7 +270,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                 return jsonify({"error": "scan_id is required"}), 400
             
             # Find the scan in database
-            scan = insectscan_col.find_one({
+            scan = leafscan_col.find_one({
                 "user_id": ObjectId(user_id),
                 "scan_id": scan_id
             })
@@ -301,20 +298,20 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                             print(f"Warning: Could not delete image file {image_url}: {e}")
             
             # Delete the scan record from database
-            insectscan_col.delete_one({"_id": scan["_id"]})
+            leafscan_col.delete_one({"_id": scan["_id"]})
             
             return jsonify({"message": "Scan deleted successfully"}), 200
             
         except Exception as e:
-            print(f"Error deleting insectscan: {e}")
+            print(f"Error deleting leafscan: {e}")
             return jsonify({"error": "Failed to delete scan"}), 500
     
     
-    @insectscan_bp.route("/getall", methods=["GET"])
+    @leafscan_bp.route("/getall", methods=["GET"])
     @token_required_decorator(users_col, app)
     def get_all_scans():
         """
-        Get all insectscans for the authenticated user.
+        Get all leafscans for the authenticated user.
         
         Returns:
             - 200: {
@@ -327,7 +324,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                     "scan_id": "...",
                     "image_url": "...",
                     "image_exists": boolean,
-                    "planttype": "...",
+                    "leaftype": "...",
                     "datetime": "...",
                     "created_at": "..."
                   },
@@ -340,7 +337,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             user_id = str(request.user["user_id"])
             
             # Fetch all scans for the user, sorted by creation date descending
-            scans = list(insectscan_col.find({
+            scans = list(leafscan_col.find({
                 "user_id": ObjectId(user_id)
             }).sort("created_at", -1))
             
@@ -378,11 +375,11 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             return jsonify({"error": "Failed to retrieve scans"}), 500
     
     
-    @insectscan_bp.route("/getsome", methods=["POST"])
+    @leafscan_bp.route("/getsome", methods=["POST"])
     @token_required_decorator(users_col, app)
     def get_some_scans():
         """
-        Get paginated insectscans for the authenticated user (for "Show More" functionality).
+        Get paginated leafscans for the authenticated user (for "Show More" functionality).
         
         Request JSON:
         {
@@ -421,10 +418,10 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                 return jsonify({"error": "start_index and scans_to_send must be positive integers"}), 400
             
             # Get total count of scans for this user
-            total_scans = insectscan_col.count_documents({"user_id": ObjectId(user_id)})
+            total_scans = leafscan_col.count_documents({"user_id": ObjectId(user_id)})
             
             # Fetch paginated scans, sorted by creation date descending
-            scans = list(insectscan_col.find({
+            scans = list(leafscan_col.find({
                 "user_id": ObjectId(user_id)
             }).sort("created_at", -1).skip(start_index).limit(scans_to_send))
             
@@ -468,11 +465,11 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             return jsonify({"error": "Failed to retrieve scans"}), 500
     
     
-    @insectscan_bp.route("/getone", methods=["POST"])
+    @leafscan_bp.route("/getone", methods=["POST"])
     @token_required_decorator(users_col, app)
     def get_one_scan():
         """
-        Get a specific insectscan by scan_id for the authenticated user.
+        Get a specific leafscan by scan_id for the authenticated user.
         
         Request JSON:
         {
@@ -488,7 +485,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                   "scan_id": "...",
                   "image_url": "...",
                   "image_exists": boolean,
-                  "planttype": "...",
+                  "leaftype": "...",
                   "datetime": "...",
                   "created_at": "..."
                 }
@@ -508,7 +505,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                 return jsonify({"error": "scan_id is required"}), 400
             
             # Find the scan for this user
-            scan = insectscan_col.find_one({
+            scan = leafscan_col.find_one({
                 "user_id": ObjectId(user_id),
                 "scan_id": scan_id
             })
@@ -545,18 +542,18 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             return jsonify({"error": "Failed to retrieve scan"}), 500
     
     
-    @insectscan_bp.route("/upload", methods=["POST"])
+    @leafscan_bp.route("/upload", methods=["POST"])
     @token_required_decorator(users_col, app)
     def upload_and_predict():
         """
-        Upload an image, run insect detection and pest classification, and return prediction plus next scan id for the user.
+        Upload an image, run model inference, and return prediction plus next scan id for the user.
 
         Accepts multipart/form-data with fields:
           - image: <file> (required)
           - userid: string (required) -- must match authenticated user
 
         Returns:
-          - 200: {"predicted_class": str, "confidence_score": float, "next_scan_id": str}
+          - 200: {"predicted_class": str, "probabilities": [...], "next_scan_id": str}
           - 400/401/403/500 on errors
         """
         try:
@@ -579,7 +576,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
 
             # Compute next scan id for this user (max existing numeric scan_id + 1)
             try:
-                cursor = insectscan_col.find({"user_id": ObjectId(userid)}, {"scan_id": 1})
+                cursor = leafscan_col.find({"user_id": ObjectId(userid)}, {"scan_id": 1})
             except Exception:
                 return jsonify({"error": "Invalid userid format"}), 400
 
@@ -606,25 +603,33 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             try:
                 file.save(tmp_path)
 
-                # Perform Insect Detection
-                img_array_detector = preprocess_image(tmp_path, target_size=(150, 150))
-                label, confidence = detect_insect(detector_model, img_array_detector)
+                # Perform leaf detection
+                if leaf_det_preprocess_fn is None or leaf_detect_model is None:
+                    return jsonify({"error": "Leaf detection model not configured"}), 400
                 
-                if label == 'noninsect':
-                    response = {
-                        "predicted_class": "noninsect",
-                        "confidence_score": float(confidence),
-                        "next_scan_id": next_scan_id
-                    }
-                    return jsonify(response), 200
+                leaf_det_img = leaf_det_preprocess_fn(tmp_path)
+                leaf_pred = leaf_detect_model.predict(np.expand_dims(leaf_det_img, axis=0), verbose=0)
+                pred_label = int(leaf_pred[0, 0] > 0.5)
+                is_leaf = (pred_label == 0)
                 
-                # Perform Pest Classification
-                img_array_classifier = preprocess_image(tmp_path, target_size=(224, 224))
-                pest_label, pest_conf = classify_pest(classifier_model, img_array_classifier)
+                if not is_leaf:
+                    return jsonify({"error": "Leaf not detected"}), 500
                 
+
+                # Perform Disease Detection
+                if preprocess_fn is None or model is None or class_names is None:
+                    return jsonify({"message": "No model configured", "next_scan_id": next_scan_id}), 400
+
+                processed_img = preprocess_fn(tmp_path)
+                pred_probs = model.predict(processed_img)
+                pred_class = int(np.argmax(pred_probs, axis=1)[0])
+                # confidence score: probability of the predicted class
+                confidence_score = float(pred_probs[0][pred_class])
+
                 response = {
-                    "predicted_class": pest_label,
-                    "confidence_score": float(pest_conf),
+                    "predicted_class": class_names[pred_class],
+                    "confidence_score": confidence_score,
+                    "probabilities": pred_probs[0].tolist(),
                     "next_scan_id": next_scan_id
                 }
                 return jsonify(response), 200
@@ -639,7 +644,7 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             print(f"Error processing upload: {e}")
             return jsonify({"error": "Failed to process image"}), 500
 
-    @insectscan_bp.route("/getimages", methods=["POST"])
+    @leafscan_bp.route("/getimages", methods=["POST"])
     @token_required_decorator(users_col, app)
     def get_images():
         """
@@ -750,4 +755,4 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
     
     
     # Register the blueprint with the app
-    app.register_blueprint(insectscan_bp)
+    app.register_blueprint(leafscan_bp)

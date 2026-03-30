@@ -3,8 +3,8 @@ from tensorflow.keras.models import load_model
 from tensorflow.keras.preprocessing import image
 import os
 
-INSECT_DETECTOR_PATH = "./Model/insect_vs_noninsect_densenet201.h5"
-PEST_CLASSIFIER_PATH = "./Model/DenseNet201_PotatoPest.h5"
+INSECT_DETECTOR_PATH = "models/pretrained_models/insect_vs_noninsect_densenet201.h5"
+PEST_CLASSIFIER_PATH = "models/pretrained_models/DenseNet201_PotatoPest.h5"
 
 def load_models():
     detector_model = load_model(INSECT_DETECTOR_PATH, compile=False)
