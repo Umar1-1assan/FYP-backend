@@ -126,8 +126,8 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
             "scan_id": "unique-scan-id",
             "image": <binary image file>,
             "datetime": "2025-12-05T10:30:00",
-            "leaftype": "Potato",
-            "predicted_class": "Early_Blight"
+            "predicted_class": "Early_Blight",
+            "confidence_score": 0.90
         }
         
         Returns:
@@ -138,21 +138,23 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
         """
         try:
             user_id = str(request.user["user_id"])
+            print(f"DEBUG leafscan: saving scan for user_id={user_id}")
             
             # Get form fields (not JSON, since we have file upload)
             scan_id = request.form.get("scan_id")
-            leaftype = request.form.get("leaftype")
             datetime_str = request.form.get("datetime")
             predicted_class = request.form.get("predicted_class")
             confidence_score_str = request.form.get("confidence_score")
             
-            if not scan_id or not leaftype or not datetime_str or not predicted_class or not confidence_score_str:
-                return jsonify({"error": "scan_id, leaftype, datetime, predicted_class, and confidence_score are required"}), 400
+            if not scan_id or not datetime_str or not predicted_class or not confidence_score_str:
+                return jsonify({"error": "scan_id, datetime, predicted_class, and confidence_score are required"}), 400
             
             # Validate and convert confidence_score to float
             try:
                 confidence_score = float(confidence_score_str)
+                print(f"DEBUG leafscan: confidence_score = {confidence_score}")
             except (ValueError, TypeError):
+                print("DEBUG leafscan: invalid confidence_score")
                 return jsonify({"error": "Invalid confidence_score format. Must be a valid number"}), 400
             
             # Validate datetime format
@@ -184,33 +186,49 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
                 file_ext = ".jpg"
             
             unique_filename = f"{uuid.uuid4().hex}{file_ext}"
+            print(f"DEBUG leafscan: generated filename {unique_filename}")
             
             # Resize image to 256x256 for efficient memory usage
             try:
                 img = Image.open(file)
-                img = img.resize((256, 256), Image.Resampling.LANCZOS)
+                img = img.resize((256, 256), Image.LANCZOS)
                 # Save resized image to BytesIO object
                 img_byte_arr = BytesIO()
                 img.save(img_byte_arr, format='JPEG', quality=95)
                 img_byte_arr.seek(0)
                 file = img_byte_arr
+                print("DEBUG leafscan: image resized to 256x256")
             except Exception as e:
                 print(f"Warning: Could not resize image: {e}. Using original image.")
+                try:
+                    file.seek(0)
+                except Exception:
+                    pass
             
             # Upload to S3 or save locally
             if USE_S3:
-                # S3 storage
+                print("DEBUG leafscan: using S3 storage")
                 s3_key = f"leafscans/{user_id}/{unique_filename}"
                 success, image_url, error = upload_file_obj_to_s3(file, s3_key)
                 
                 if not success:
+                    print(f"DEBUG leafscan: S3 upload failed: {error}")
                     return jsonify({"error": f"Failed to upload image to S3: {error}"}), 500
+                print("DEBUG leafscan: S3 upload succeeded")
             else:
-                # Local storage (fallback)
+                print("DEBUG leafscan: using local storage")
                 user_dir = ensure_storage_directory(user_id)
-                img_path = os.path.join(user_dir, unique_filename)
+                img_path = os.path.abspath(os.path.join(user_dir, unique_filename))
                 image_url = os.path.join(STORAGE_BASE_PATH, user_id, unique_filename)
-                file.save(img_path)
+                print(f"DEBUG leafscan: local path {img_path}")
+
+                if isinstance(file, BytesIO):
+                    with open(img_path, 'wb') as f:
+                        f.write(file.getvalue())
+                    print("DEBUG leafscan: saved image from BytesIO")
+                else:
+                    file.save(img_path)
+                    print("DEBUG leafscan: saved image from FileStorage")
             
             # Create scan document
             scan_doc = {
@@ -219,7 +237,6 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
                 "image_url": image_url,
                 "predicted_class": predicted_class,
                 "confidence_score": confidence_score,
-                "leaftype": leaftype,
                 "datetime": scan_datetime,
                 "created_at": datetime.utcnow()
             }
@@ -240,6 +257,8 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
             
         except Exception as e:
             print(f"Error saving leafscan: {e}")
+            import traceback
+            traceback.print_exc()
             return jsonify({"error": "Failed to save scan"}), 500
     
     
@@ -324,7 +343,8 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
                     "scan_id": "...",
                     "image_url": "...",
                     "image_exists": boolean,
-                    "leaftype": "...",
+                    "predicted_class": "...",
+                    "confidence_score": float,
                     "datetime": "...",
                     "created_at": "..."
                   },
@@ -485,7 +505,8 @@ def setup_leafscan_routes(app, users_col, leafscan_col, token_required_decorator
                   "scan_id": "...",
                   "image_url": "...",
                   "image_exists": boolean,
-                  "leaftype": "...",
+                  "predicted_class": "...",
+                  "confidence_score": float,
                   "datetime": "...",
                   "created_at": "..."
                 }

@@ -18,7 +18,6 @@ This document covers all `insectscan` and `weather` endpoints used by the fronte
 - Type: multipart/form-data
 - Required fields:
   - `scan_id` (string)
-  - `planttype` (string)
   - `datetime` (ISO datetime string)
   - `predicted_class` (string)
   - `confidence_score` (numeric)
@@ -36,7 +35,7 @@ This document covers all `insectscan` and `weather` endpoints used by the fronte
 ### `GET /insectscan/getall`
 - Return all scans for authenticated user.
 - Success: 200 with `scans`, each has:
-  - `_id`, `scan_id`, `image_url`, `image_exists`, `planttype`, `datetime`, `created_at`, (optional prediction fields)
+  - `_id`, `scan_id`, `image_url`, `image_exists`, `predicted_class`, `confidence_score`, `datetime`, `created_at`
 - Errors: 500
 
 ### `POST /insectscan/getsome`
@@ -67,7 +66,46 @@ This document covers all `insectscan` and `weather` endpoints used by the fronte
 
 ---
 
-## 2) Weather routes (`/weather`)
+## 2) LeafScan routes (`/leafscan`)
+
+### `POST /leafscan/save`
+- Type: multipart/form-data
+- Required fields:
+  - `scan_id` (string)
+  - `datetime` (ISO datetime string)
+  - `predicted_class` (string)
+  - `confidence_score` (numeric)
+  - `image` file
+- Success: 201
+- Body: `message`, `scan_record` with saved data (converted `datetime`, `created_at`)
+- Errors: 400 missing/invalid, 409 duplicate, 500 server error
+
+### `DELETE /leafscan/delete`
+- JSON body: `{ "scan_id": "..." }`
+- Success: 200
+- Errors: 400 (missing scan_id), 404 (not found), 500
+
+### `GET /leafscan/getall`
+- Return all scans for authenticated user.
+- Success: 200 with `scans`, each has:
+  - `_id`, `scan_id`, `image_url`, `image_exists`, `predicted_class`, `confidence_score`, `datetime`, `created_at`
+- Errors: 500
+
+### `POST /leafscan/getsome`
+- JSON body:
+  - `start_index` (int, >=0)
+  - `scans_to_send` (int, >0)
+- Success: 200, paginated response with `has_more`
+- Errors: 400 invalid params, 500
+
+### `POST /leafscan/getone`
+- JSON body: `{ "scan_id": "..." }`
+- Success: 200 with single `scan`
+- Errors: 400/404/500
+
+---
+
+## 3) Weather routes (`/weather`)
 
 ### `GET /weather/current`
 - Query params:

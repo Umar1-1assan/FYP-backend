@@ -3,7 +3,7 @@ import requests
 from datetime import datetime
 
 # Use raw string or forward slashes to avoid escape-sequence issues
-img_path = r".\testImg\LB.JPG"   # or: "./testImg/EB.JPG"
+img_path = r".\testImg\zeller_insect.jpg"   # or: "./testImg/EB.JPG"
 
 if not os.path.exists(img_path):
     print("File not found:", os.path.abspath(img_path))
@@ -52,7 +52,6 @@ with open(img_path, "rb") as f:
     files = {"image": f}
     data = {
         "scan_id": next_scan_id,
-        "planttype": "Potato",
         "datetime": scan_datetime,
         "predicted_class": predicted_class,
         "confidence_score": str(confidence_score)

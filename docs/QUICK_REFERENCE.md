@@ -156,7 +156,8 @@ s3://deepblight-leafscans/
   "user_id": ObjectId,
   "scan_id": "string",
   "image_url": "s3://bucket/leafscans/.../file.jpg",
-  "leaftype": "Potato",
+  "predicted_class": "string",
+  "confidence_score": 0.0,
   "datetime": "datetime",
   "created_at": "datetime"
 }

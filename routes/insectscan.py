@@ -129,8 +129,8 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             "scan_id": "unique-scan-id",
             "image": <binary image file>,
             "datetime": "2025-12-05T10:30:00",
-            "planttype": "Potato",
-            "predicted_class": "Agrotis ipsilon (Hufnagel)"
+            "predicted_class": "Agrotis ipsilon (Hufnagel)",
+            "confidence_score": 0.85
         }
         
         Returns:
@@ -144,13 +144,12 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
             
             # Get form fields (not JSON, since we have file upload)
             scan_id = request.form.get("scan_id")
-            planttype = request.form.get("planttype")
             datetime_str = request.form.get("datetime")
             predicted_class = request.form.get("predicted_class")
             confidence_score_str = request.form.get("confidence_score")
             
-            if not scan_id or not planttype or not datetime_str or not predicted_class or not confidence_score_str:
-                return jsonify({"error": "scan_id, planttype, datetime, predicted_class, and confidence_score are required"}), 400
+            if not scan_id or not datetime_str or not predicted_class or not confidence_score_str:
+                return jsonify({"error": "scan_id, datetime, predicted_class, and confidence_score are required"}), 400
             
             # Validate and convert confidence_score to float
             try:
@@ -232,7 +231,6 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                 "image_url": image_url,
                 "predicted_class": predicted_class,
                 "confidence_score": confidence_score,
-                "planttype": planttype,
                 "datetime": scan_datetime,
                 "created_at": datetime.utcnow()
             }
@@ -337,7 +335,8 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                     "scan_id": "...",
                     "image_url": "...",
                     "image_exists": boolean,
-                    "planttype": "...",
+                    "predicted_class": "...",
+                    "confidence_score": float,
                     "datetime": "...",
                     "created_at": "..."
                   },
@@ -498,7 +497,8 @@ def setup_insectscan_routes(app, users_col, insectscan_col, token_required_decor
                   "scan_id": "...",
                   "image_url": "...",
                   "image_exists": boolean,
-                  "planttype": "...",
+                  "predicted_class": "...",
+                  "confidence_score": float,
                   "datetime": "...",
                   "created_at": "..."
                 }
