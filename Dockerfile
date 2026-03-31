@@ -1,5 +1,5 @@
 # Use official Python runtime as base image
-FROM python:3.10
+FROM python:3.11
 
 # Set working directory
 WORKDIR /app
@@ -26,17 +26,15 @@ COPY requirements.txt .
 RUN pip install --upgrade pip && \
     pip install -r requirements.txt
 
-# Copy model files
-COPY DenseNet5d256New.h5 .
-COPY leaf_detect.h5 .
-
 # Copy application code
 COPY app.py .
-COPY DLModelfunctions.py .
 COPY auth/ ./auth/
-COPY leafscan/ ./leafscan/
-COPY plants/ ./plants/
-COPY s3_utils.py .
+COPY config/ ./config/
+COPY routes/ ./routes/
+COPY ml_services/ ./ml_services/
+COPY models/ ./models/
+COPY services/ ./services/
+COPY utils/ ./utils/
 
 # Create directories for uploads and storage
 RUN mkdir -p /app/uploads /app/storage
